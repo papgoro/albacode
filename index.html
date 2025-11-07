@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>albaTOTP</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --bg:#040405;
+  --panel:#081018;
+  --neon:#00ff7a;
+  --muted:#7aa57a;
+  --accent:#00a3ff;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background: radial-gradient(ellipse at 20% 10%, rgba(0,163,255,0.03) 0%, transparent 20%),
+              radial-gradient(ellipse at 80% 90%, rgba(0,255,122,0.02) 0%, transparent 20%),
+              var(--bg);
+  color:var(--neon);
+  font-family: 'Roboto Mono', 'SFMono-Regular', Menlo, Monaco, monospace;
+  display:flex;align-items:center;justify-content:center;padding:2rem;
+}
+.container{
+  width:420px;max-width:95%;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.04));
+  border:1px solid rgba(0,255,122,0.06);
+  padding:1.5rem;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+}
+.header{display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem}
+.logo{width:44px;height:44px;background:#0a1a0a;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--neon);font-weight:700;border:1px solid rgba(0,255,122,0.08);box-shadow:inset 0 1px 0 rgba(255,255,255,0.02);}
+.title{font-size:1.05rem;color:var(--neon);font-weight:600}
+.subtitle{font-size:0.72rem;color:var(--muted);margin-top:2px}
+.panel{background:linear-gradient(180deg, rgba(0,0,0,0.25), rgba(255,255,255,0.02));padding:1rem;border-radius:8px;border:1px solid rgba(255,255,255,0.02)}
+#code{font-size:2.8rem;letter-spacing:8px;font-weight:700;padding:0.35rem 0;color:var(--neon);text-shadow:0 0 18px rgba(0,255,122,0.12),0 6px 20px rgba(0,0,0,0.6);}
+#ttl{color:var(--muted);font-size:0.85rem;margin-top:6px}
+.controls{display:flex;gap:10px;justify-content:center;margin-top:1rem}
+.btn{padding:0.6rem 1.1rem;border-radius:8px;border:none;cursor:pointer;font-weight:700;background:transparent;color:var(--neon);border:1px solid rgba(0,255,122,0.12);backdrop-filter:blur(2px);}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,163,255,0.04);}
+.btn.primary{background:linear-gradient(90deg, rgba(0,255,122,0.06), rgba(0,163,255,0.03));border:1px solid rgba(0,255,122,0.18);}
+.small{font-size:0.85rem;padding:0.45rem 0.9rem;}
+.qr{display:flex;justify-content:center;margin-top:12px;}
+.notice{font-size:0.78rem;color:#9bd7b5;margin-top:10px;text-align:center;}
+@keyframes flicker {0%{opacity:1}5%{opacity:0.9}7%{opacity:0.95}9%{opacity:0.85}12%{opacity:1}100%{opacity:1}}
+#code{animation:flicker 3s linear infinite;}
+.cursor{display:inline-block;width:10px;height:26px;background:var(--neon);margin-left:6px;vertical-align:middle;animation:blink 1s steps(2,end) infinite;}
+@keyframes blink{50%{opacity:0}}
+.footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:#2ecb8b;font-size:0.78rem;}
+.copyHint{opacity:0.9}
+/* reload overlay */
+#reloadOverlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:var(--neon);font-size:1.3rem;font-weight:700;letter-spacing:2px;text-shadow:0 0 10px rgba(0,255,122,0.5);opacity:0;pointer-events:none;transition:opacity 0.25s ease;z-index:9999}
+#reloadOverlay.active{opacity:1;pointer-events:auto;background:linear-gradient(180deg, rgba(0,0,0,0.6), rgba(0,0,0,0.9));}
+#reloadOverlay::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg, rgba(0,255,122,0.03) 0px, rgba(0,255,122,0.06) 1px, transparent 2px);mix-blend-mode:screen;animation:scroll 0.8s linear infinite;}
+@keyframes scroll{from{background-position:0 0}to{background-position:0 1000px}}
+@media (max-width:420px){#code{font-size:2.2rem}}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="logo">al</div>
+    <div>
+      <div class="title">albaUnite — 暗号コード (JST)</div>
+      <div class="subtitle">週次トークン — 毎週日曜 23:59 更新 (JST)</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div id="code">———<span class="cursor" style="display:none"></span></div>
+    <div id="ttl">（未生成）</div>
+    <div class="qr" id="qrcode"></div>
+    <div class="controls">
+      <button class="btn primary small" id="generate">更新</button>
+      <button class="btn small" id="copy">コピー</button>
+      <button class="btn small" id="reveal">バグ報告</button>
+    </div>
+    <div class="notice">セキュリティ上の注意：疑似TOTP。コピーしたものをパスワード欄以外に貼り付けないで下さい。</div>
+    <div class="footer"><div class="copyHint">クリップボード: <span id="lastCopy">—</span></div><div id="status">準備完了</div></div>
+  </div>
+</div>
+
+<div id="reloadOverlay">RELOADING...</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script>
+// 固定シークレット
+const FIXED_SECRET = "paprikatabetai7";
+
+// Base32 encode
+function toBase32(str){
+  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bytes = new TextEncoder().encode(str);
+  let bits="", out="";
+  for(let b of bytes) bits+=b.toString(2).padStart(8,'0');
+  for(let i=0;i<bits.length;i+=5){
+    const chunk=bits.slice(i,i+5);
+    if(chunk.length<5) bits+= "0".repeat(5-chunk.length);
+    out+=alphabet[parseInt(chunk,2)];
+  }
+  return out;
+}
+const secretBase32 = toBase32(FIXED_SECRET);
+
+// Base32 decode
+function base32Decode(str){
+  str = str.toUpperCase().replace(/[^A-Z2-7]/g,'');
+  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits=0, value=0, output=[];
+  for (let c of str){
+    value=(value<<5)|alphabet.indexOf(c);
+    bits+=5;
+    if(bits>=8){ bits-=8; output.push((value>>bits)&0xFF); }
+  }
+  return new Uint8Array(output);
+}
+
+// HMAC-SHA1
+async function hmacSha1(key, data){
+  const cryptoKey=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-1"},false,["sign"]);
+  const sig=await crypto.subtle.sign("HMAC",cryptoKey,data);
+  return new Uint8Array(sig);
+}
+
+// Truncate for HOTP
+function truncate(bytes){
+  const offset=bytes[bytes.length-1]&0xf;
+  const code=((bytes[offset]&0x7f)<<24)|((bytes[offset+1]&0xff)<<16)|((bytes[offset+2]&0xff)<<8)|(bytes[offset+3]&0xff);
+  return (code % 1000000).toString().padStart(6,'0');
+}
+
+// Compute weekly TOTP
+async function computeWeeklyJST(secret){
+  const key = base32Decode(secret);
+  const nowUtcMs = Date.now();
+  const jstNowMs = nowUtcMs + 9*3600*1000;
+  const jstNow = new Date(jstNowMs);
+
+  const baseUtcMs = Date.UTC(1970,0,4,14,59,59); // 1970-01-04 23:59:59 JST
+  const elapsedWeeks = Math.floor((jstNowMs - baseUtcMs)/604800000);
+  const buf = new ArrayBuffer(8);
+  new DataView(buf).setBigUint64(0, BigInt(elapsedWeeks));
+  const hmac = await hmacSha1(key, new Uint8Array(buf));
+  const code = truncate(hmac);
+
+  const next = new Date(jstNow);
+  const day = next.getDay();
+  next.setDate(next.getDate() + (7-day)%7);
+  next.setHours(23,59,59,999);
+  const remain = Math.floor((next.getTime() - jstNowMs)/1000);
+  return { code, remain };
+}
+
+// Wait for QR
+function waitForQRCode(){
+  return new Promise(resolve=>{
+    if(window.QRCodeReady && window.QRCode){resolve(); return;}
+    const iv=setInterval(()=>{
+      if(window.QRCodeReady && window.QRCode){clearInterval(iv); resolve();}
+    },100);
+    setTimeout(()=>{clearInterval(iv); resolve();},2000);
+  });
+}
+
+// Loading animation
+let loadingTimer=null;
+function startLoading(){
+  const codeEl=document.getElementById('code');
+  const cursor=document.querySelector('.cursor');
+  if(cursor) cursor.style.display='inline-block';
+  let dots=0; codeEl.textContent='生成中'; if(cursor) codeEl.appendChild(cursor);
+  const dotInterval=setInterval(()=>{
+    dots=(dots+1)%4;
+    codeEl.childNodes[0].nodeValue='生成中'+'.'.repeat(dots);
+  },1000);
+  loadingTimer={dotInterval};
+}
+function stopLoading(){
+  if(loadingTimer){clearInterval(loadingTimer.dotInterval); loadingTimer=null;}
+  const cursor=document.querySelector('.cursor'); if(cursor) cursor.style.display='none';
+}
+
+// Update UI
+async function update(){
+  document.getElementById('status').textContent='生成中...';
+  startLoading();
+  await new Promise(r=>setTimeout(r,3000));
+  stopLoading();
+  const {code, remain}=await computeWeeklyJST(secretBase32);
+  document.getElementById('code').textContent=code;
+  const hr=Math.floor(remain/3600), min=Math.floor((remain%3600)/60);
+  document.getElementById('ttl').textContent=`次の更新まで 約${hr}時間${min}分（毎週日曜の23:59に更新）`;
+  document.getElementById('status').textContent='完了';
+
+  await waitForQRCode();
+  const otpauth=`otpauth://totp/WeeklyTOTP-JST?secret=${secretBase32}&issuer=PaprikaTOTP&period=604800`;
+  document.getElementById('qrcode').innerHTML='';
+  const canvas=document.createElement('canvas');
+  if(window.QRCode && typeof QRCode.toCanvas==='function'){
+    QRCode.toCanvas(canvas,otpauth,{width:160},(err)=>{if(!err)document.getElementById('qrcode').appendChild(canvas);});
+  }
+}
+
+// Copy button
+document.getElementById('copy').addEventListener('click', async ()=>{
+  const code=document.getElementById('code').textContent;
+  if(/^\d{6}$/.test(code)){
+    try{await navigator.clipboard.writeText(code); document.getElementById('lastCopy').textContent=code; document.getElementById('status').textContent='コピー済み ✅';}
+    catch(e){alert('コピーできませんでした。ブラウザの権限を確認してください。');}
+  }else{alert('コードがまだ生成されていません。');}
+});
+
+// バグ報告ボタン
+document.getElementById('reveal').addEventListener('click', ()=>{
+  alert('異常がある場合は秋宗まで');
+});
+
+// 更新ボタン
+document.getElementById('generate').addEventListener('click', ()=>{
+  const overlay=document.getElementById('reloadOverlay');
+  overlay.classList.add('active');
+  setTimeout(()=>location.reload(),2000);
+});
+
+update();
+setInterval(update,1000*60);
+</script>
+</body>
+</html>
